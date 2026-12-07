@@ -2240,6 +2240,17 @@ async function exportAllData() {
       }
       out.tables[t] = rows;
     }
+    // Dateien (Anhänge + Titelbilder) mitsichern, damit ein Umzug vollständig ist
+    const paths = new Set();
+    (out.tables.attachments || []).forEach(r => r.file_path && paths.add(r.file_path));
+    (out.tables.trips || []).forEach(r => r.cover_image_path && paths.add(r.cover_image_path));
+    out.files = {};
+    for (const path of paths) {
+      const { data, error } = await sb.storage.from(ATTACHMENTS_BUCKET).download(path);
+      if (error || !data) { out.errors[`file:${path}`] = error ? error.message : 'leer'; continue; }
+      const b64 = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1] || ''); fr.onerror = rej; fr.readAsDataURL(data); });
+      out.files[path] = { type: data.type || 'application/octet-stream', base64: b64 };
+    }
   });
   if (!Object.keys(out.errors).length) delete out.errors;
   const stamp = new Date().toISOString().slice(0, 10);
@@ -2250,7 +2261,7 @@ async function exportAllData() {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
   const n = Object.values(out.tables).reduce((s, r) => s + r.length, 0);
-  toast(`Sicherung erstellt ✓ (${n} Einträge)`, 'success');
+  toast(`Sicherung erstellt ✓ (${n} Einträge, ${Object.keys(out.files || {}).length} Dateien)`, 'success');
 }
 
 async function logout() {
