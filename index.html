@@ -1729,6 +1729,7 @@ select.form-input{appearance:none;background-image:url("data:image/svg+xml,%3Csv
         <option value="dark">Dunkel</option>
       </select>
     </div>
+    <button type="button" class="btn btn-secondary btn-full" style="margin-bottom:10px" onclick="exportAllData()">💾 Alle Daten herunterladen</button>
     <button type="button" class="btn btn-secondary btn-full" style="margin-bottom:10px" onclick="logout()">Abmelden</button>
     <button type="button" class="btn btn-primary btn-full" onclick="closeSettings()">Schließen</button>
   </div>
@@ -2216,6 +2217,40 @@ async function setNewPassword() {
   clearAuthUrl();
   await sb.auth.signOut();
   backToLogin();
+}
+
+// ================================================================
+// DATEN-EXPORT (Sicherung aller eigenen Daten als JSON)
+// ================================================================
+const EXPORT_TABLES = ['trips','trip_members','flights','transfers','pack_lists','pack_items','sights',
+  'budget_items','budget_limit','budget_member_limits','notes','private_notes','emergency_info','weather_city','attachments'];
+
+async function exportAllData() {
+  const out = { app: 'Urlaubsplaner', exportedAt: new Date().toISOString(), tables: {}, errors: {} };
+  await runWithSpinner(async () => {
+    const { data: { user } } = await sb.auth.getUser();
+    out.user = user ? user.email : null;
+    for (const t of EXPORT_TABLES) {
+      const rows = [];
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await sb.from(t).select('*').range(from, from + 999);
+        if (error) { out.errors[t] = error.message; break; }
+        rows.push(...(data || []));
+        if (!data || data.length < 1000) break;
+      }
+      out.tables[t] = rows;
+    }
+  });
+  if (!Object.keys(out.errors).length) delete out.errors;
+  const stamp = new Date().toISOString().slice(0, 10);
+  const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `urlaubsplaner-backup-${stamp}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  const n = Object.values(out.tables).reduce((s, r) => s + r.length, 0);
+  toast(`Sicherung erstellt ✓ (${n} Einträge)`, 'success');
 }
 
 async function logout() {
