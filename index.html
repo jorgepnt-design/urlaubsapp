@@ -1352,6 +1352,7 @@ select.form-input{appearance:none;background-image:url("data:image/svg+xml,%3Csv
       <input id="setup-invite-code" class="form-input" type="text" placeholder="Einladungscode" maxlength="6" style="text-transform:uppercase;letter-spacing:4px;font-weight:700;">
       <button class="btn btn-secondary" onclick="joinTripByCode()">Beitreten</button>
     </div>
+    <p class="login-sub" style="margin-top:16px;margin-bottom:0;font-size:13px">Angemeldet als <strong id="setup-user-email"></strong> · <a href="#" onclick="logout();return false;">Abmelden</a></p>
   </div>
 </div>
 
@@ -1888,6 +1889,7 @@ function sightCategoryIcon(cat) {
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
     persistSession: true,
+    storageKey: 'urlaubsapp-auth', // eigene Anmeldung, nicht mit anderen Apps auf github.io teilen
     autoRefreshToken: true,
     detectSessionInUrl: true,
   },
@@ -1962,6 +1964,8 @@ async function init() {
 async function afterLogin() {
   const tripId = await loadUserTrip();
   if (!tripId) {
+    const em = document.getElementById('setup-user-email');
+    if (em) em.textContent = S.user?.email || '';
     show('trip-setup-screen');
     hide('login-screen');
   } else {
@@ -2266,7 +2270,7 @@ async function exportAllData() {
 
 async function logout() {
   if (S.realtimeChannel) await sb.removeChannel(S.realtimeChannel);
-  await sb.auth.signOut();
+  await sb.auth.signOut({ scope: 'local' });
   clearAuthUrl();
 }
 
